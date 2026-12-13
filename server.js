@@ -32,6 +32,18 @@ const dataCenters = new Map([
       status: 'online',
       created_at: new Date().toISOString()
     }
+  ],
+  [
+    'rndr-dc-sgp',
+    {
+      id: 'rndr-dc-sgp',
+      name: 'Render Asia Singapore Data Center',
+      region: 'ap-southeast',
+      gateway_url: 'https://usudata-data-asia1.onrender.com',
+      gateway_host: 'usudata-data-asia1.onrender.com',
+      status: 'online',
+      created_at: new Date().toISOString()
+    }
   ]
 ]);
 
