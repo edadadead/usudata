@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: global-sim-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PRIVATE_KEY
+        value: pj7hyps1m
+      - key: DATABASE_URL
+        fromDatabase:
+          name: sim-postgres-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: sim-usage-cache
+          property: connectionString
+
+  - type: redis
+    name: sim-usage-cache
+    plan: starter
+    ipAllowList: []
+
+databases:
+  - name: sim-postgres-db
+    plan: basic-256mb
