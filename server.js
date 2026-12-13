@@ -4,11 +4,22 @@ const express = require('express');
 
 const app = express();
 app.use(express.json());
+
+// Enable CORS for browser and edge-server requests
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, x-admin-key');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 const FREE_HELPER_YEARLY_CALLS = 5;
 
 // In-memory stores (zero database required)
+// 1. Render Data Centers: id -> { id, name, region, gateway_url, gateway_host, status, created_at }
 const dataCenters = new Map([
   [
     'rndr-dc-fra',
@@ -24,6 +35,7 @@ const dataCenters = new Map([
   ]
 ]);
 
+// 2. SIMs: iccid -> SIM record
 const sims = new Map();
 
 function getCurrentYear() {
@@ -90,6 +102,7 @@ app.get('/health', (req, res) => {
   });
 });
 
+// Public list of active Render Data Centers
 app.get('/api/v1/datacenters', (req, res) => {
   res.json({
     data_centers: Array.from(dataCenters.values()).filter((dc) => dc.status === 'online')
@@ -111,7 +124,8 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
   }
 
   const id = String(iccid).trim();
-  const normalizedSimState = String(sim_state).trim().toLowerCase() === 'active' ? 'active' : 'expired';
+  const normalizedSimState =
+    String(sim_state).trim().toLowerCase() === 'active' ? 'active' : 'expired';
   const existing = sims.get(id);
   const year = getCurrentYear();
 
@@ -161,7 +175,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
     sim_state: record.sim_state,
     message:
       record.sim_state === 'expired'
-        ? 'Expired SIM registered with 0.5 Mbps Helper + 5 yearly online calls (carrier signal still requires active carrier plan)'
+        ? 'Expired SIM registered with 0.5 Mbps Helper + 5 yearly online calls'
         : 'Free 0.5 Mbps SIM Helper + 5 yearly online calls activated',
     config: {
       iccid: record.iccid,
@@ -188,7 +202,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
 });
 
 // ---------------------------------------------------------
-// 2. PLACE AN ONLINE CALL ON A SIM (Works even if sim_state === 'expired')
+// 2. PLACE AN ONLINE CALL ON A SIM (Uses 1 of 5 free yearly calls)
 // ---------------------------------------------------------
 app.post('/api/v1/sim/call', (req, res) => {
   const { iccid, access_token, destination = 'Online Call' } = req.body;
@@ -262,7 +276,13 @@ app.post('/webhooks/carrier-usage', (req, res) => {
   syncYearlyCallQuota(sim);
 
   sims.set(id, sim);
-  res.json({ ok: true, iccid: id, sim_state: sim.sim_state, speed_limit_kbps: sim.speed_limit_kbps, data_used_mb: sim.data_used_mb });
+  res.json({
+    ok: true,
+    iccid: id,
+    sim_state: sim.sim_state,
+    speed_limit_kbps: sim.speed_limit_kbps,
+    data_used_mb: sim.data_used_mb
+  });
 });
 
 // ---------------------------------------------------------
@@ -294,7 +314,9 @@ app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
     .trim()
     .replace(/^https?:\/\//i, '')
     .replace(/\/+$/, '');
-  const host = cleanHost || (rawUrl ? rawUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : `${slug}.onrender.com`);
+  const host =
+    cleanHost ||
+    (rawUrl ? rawUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : `${slug}.onrender.com`);
   const url = rawUrl ? rawUrl.replace(/\/+$/, '') : `https://${host}`;
 
   const dc = {
