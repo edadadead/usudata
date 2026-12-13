@@ -9,26 +9,16 @@ app.use(express.static(path.join(__dirname, 'public')));
 const FREE_HELPER_YEARLY_CALLS = 5;
 
 // In-memory stores (zero database required)
-// 1. Render Data Centers: id -> { id, name, region, gateway_host, status, created_at }
+// 1. Render Data Centers: id -> { id, name, region, gateway_url, gateway_host, status, created_at }
 const dataCenters = new Map([
   [
     'rndr-dc-fra',
     {
       id: 'rndr-dc-fra',
-      name: 'Render Frankfurt Edge',
-      region: 'eu-central (Frankfurt)',
-      gateway_host: 'fra-sim.onrender.com',
-      status: 'online',
-      created_at: new Date().toISOString()
-    }
-  ],
-  [
-    'rndr-dc-iad',
-    {
-      id: 'rndr-dc-iad',
-      name: 'Render Virginia Edge',
-      region: 'us-east (Virginia)',
-      gateway_host: 'iad-sim.onrender.com',
+      name: 'Render EU Data Center',
+      region: 'eu-central',
+      gateway_url: 'https://usudata-data.onrender.com',
+      gateway_host: 'usudata-data.onrender.com',
       status: 'online',
       created_at: new Date().toISOString()
     }
@@ -66,7 +56,6 @@ function generateAccessToken(iccid) {
   );
 }
 
-// Ensures yearly free call allowance is reset cleanly when calendar year changes
 function syncYearlyCallQuota(sim) {
   const year = getCurrentYear();
   if (sim.call_quota_year !== year) {
@@ -81,8 +70,13 @@ function syncYearlyCallQuota(sim) {
 }
 
 function pickDataCenter(requestedDcId) {
-  if (requestedDcId && dataCenters.has(String(requestedDcId).trim())) {
-    return dataCenters.get(String(requestedDcId).trim());
+  if (requestedDcId) {
+    const key = String(requestedDcId).trim();
+    if (dataCenters.has(key)) return dataCenters.get(key);
+    const byRegionOrHost = Array.from(dataCenters.values()).find(
+      (dc) => dc.region === key || dc.gateway_host === key || dc.gateway_url === key
+    );
+    if (byRegionOrHost) return byRegionOrHost;
   }
   const online = Array.from(dataCenters.values()).filter((dc) => dc.status === 'online');
   return online[0] || Array.from(dataCenters.values())[0] || null;
@@ -97,7 +91,7 @@ app.get('/health', (req, res) => {
   });
 });
 
-// Public list of active Render Data Centers for SIM helper selection
+// Public list of active Render Data Centers
 app.get('/api/v1/datacenters', (req, res) => {
   res.json({
     data_centers: Array.from(dataCenters.values()).filter((dc) => dc.status === 'online')
@@ -128,11 +122,12 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
         device_name: String(device_name).trim() || existing.device_name,
         status: 'connected',
         tier: 'free_helper',
-        speed_limit_kbps: 500, // 0.5 Mbps
+        speed_limit_kbps: 500,
         speed_label: '0.5 Mbps (Free Helper)',
         data_center_id: dc.id,
         data_center_name: dc.name,
         data_center_region: dc.region,
+        data_center_url: dc.gateway_url,
         last_seen: new Date().toISOString()
       })
     : syncYearlyCallQuota({
@@ -141,7 +136,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
         access_token: generateAccessToken(id),
         status: 'connected',
         tier: 'free_helper',
-        speed_limit_kbps: 500, // 0.5 Mbps
+        speed_limit_kbps: 500,
         speed_label: '0.5 Mbps (Free Helper)',
         data_used_mb: 0,
         call_quota_year: year,
@@ -152,6 +147,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
         data_center_id: dc.id,
         data_center_name: dc.name,
         data_center_region: dc.region,
+        data_center_url: dc.gateway_url,
         connected_at: new Date().toISOString(),
         last_seen: new Date().toISOString()
       });
@@ -171,6 +167,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
         id: dc.id,
         name: dc.name,
         region: dc.region,
+        gateway_url: dc.gateway_url,
         gateway_host: dc.gateway_host
       },
       online_calls: {
@@ -226,6 +223,7 @@ app.post('/api/v1/sim/call', (req, res) => {
     call_id: 'call_' + crypto.randomBytes(6).toString('hex'),
     destination,
     data_center: sim.data_center_name,
+    data_center_url: sim.data_center_url,
     online_calls: {
       year: sim.call_quota_year,
       used: sim.free_calls_used,
@@ -273,7 +271,7 @@ app.get('/api/v1/admin/overview', requireAdminKey, (req, res) => {
 
 // Add a new Render Data Center
 app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
-  const { id, name, region, gateway_host, status = 'online' } = req.body;
+  const { id, name, region, gateway_url, gateway_host, status = 'online' } = req.body;
   if (!name || !region) {
     return res.status(400).json({ error: 'Data center name and region are required' });
   }
@@ -285,12 +283,20 @@ app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
       .replace(/[^a-z0-9-]+/g, '-') ||
     'rndr-dc-' + crypto.randomBytes(3).toString('hex');
 
+  const rawUrl = String(gateway_url || '').trim();
+  const cleanHost = String(gateway_host || '')
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/+$/, '');
+  const host = cleanHost || (rawUrl ? rawUrl.replace(/^https?:\/\//i, '').replace(/\/+$/, '') : `${slug}.onrender.com`);
+  const url = rawUrl ? rawUrl.replace(/\/+$/, '') : `https://${host}`;
+
   const dc = {
     id: slug,
     name: String(name).trim(),
     region: String(region).trim(),
-    gateway_host:
-      String(gateway_host || '').trim() || `${slug}.onrender.com`,
+    gateway_url: url,
+    gateway_host: host,
     status: status === 'offline' ? 'offline' : 'online',
     created_at: new Date().toISOString()
   };
@@ -299,7 +305,7 @@ app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
   res.status(201).json({ data_center: dc });
 });
 
-// Toggle or remove a Render Data Center
+// Remove a Render Data Center
 app.delete('/api/v1/admin/datacenters/:id', requireAdminKey, (req, res) => {
   const dcId = String(req.params.id).trim();
   if (!dataCenters.has(dcId)) return res.status(404).json({ error: 'Data center not found' });
@@ -337,6 +343,7 @@ app.post('/api/v1/admin/sims', requireAdminKey, (req, res) => {
     data_center_id: dc ? dc.id : 'unassigned',
     data_center_name: dc ? dc.name : 'Unassigned',
     data_center_region: dc ? dc.region : '',
+    data_center_url: dc ? dc.gateway_url : '',
     connected_at: prev?.connected_at || new Date().toISOString(),
     last_seen: new Date().toISOString()
   });
@@ -352,7 +359,7 @@ app.patch('/api/v1/admin/sims/:iccid', requireAdminKey, (req, res) => {
   if (!sim) return res.status(404).json({ error: 'SIM not found' });
 
   syncYearlyCallQuota(sim);
-  const { action } = req.body; // 'helper_500k' | 'full_speed' | 'reset_calls' | 'disconnect'
+  const { action } = req.body;
 
   if (action === 'helper_500k') {
     sim.tier = 'free_helper';
@@ -378,4 +385,4 @@ app.patch('/api/v1/admin/sims/:iccid', requireAdminKey, (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => console.log(`Global SIM Helper Server running on port ${PORT}`));
+app.listen(PORT, () => console.log(`Main SIM Server (usudata) running on port ${PORT}`));
