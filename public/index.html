@@ -3,144 +3,320 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Global SIM Control Panel</title>
+  <title>Global SIM Access & 0.5 Mbps Helper</title>
   <style>
-    :root { --bg: #0f172a; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --red: #ef4444; }
+    :root { --bg: #0b1120; --card: #1e293b; --text: #f8fafc; --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --amber: #f59e0b; --red: #ef4444; }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); display: flex; justify-content: center; min-height: 100vh; padding: 2rem; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 2rem 1rem; display: flex; flex-direction: column; align-items: center; }
+    .container { width: 100%; max-width: 1120px; }
+    .top-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 1.5rem; }
+    .card { background: var(--card); padding: 1.6rem; border-radius: 12px; box-shadow: 0 10px 25px rgba(0,0,0,0.35); margin-bottom: 1.5rem; }
+    h1, h2, h3 { margin-top: 0; }
+    p { color: var(--muted); font-size: 0.9rem; line-height: 1.45; }
+    input, select { width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; margin-bottom: 0.85rem; font-size: 0.92rem; }
+    button { width: 100%; padding: 0.72rem; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; font-size: 0.92rem; }
+    button:hover { opacity: 0.92; }
+    .btn-green { background: var(--green); color: #052e16; }
+    .btn-amber { background: var(--amber); color: #1f1300; }
+    .btn-sm { width: auto; padding: 0.35rem 0.6rem; font-size: 0.76rem; margin-right: 0.25rem; margin-bottom: 0.2rem; }
+    .btn-dark { background: #334155; color: white; }
+    .btn-red { background: var(--red); color: white; }
     .hidden { display: none !important; }
-    .login-box { background: var(--card); padding: 2rem; border-radius: 12px; width: 100%; max-width: 380px; margin: auto; box-shadow: 0 10px 25px rgba(0,0,0,0.4); }
-    .login-box h2 { margin-top: 0; font-size: 1.3rem; }
-    input { width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: white; margin-bottom: 1rem; font-size: 1rem; }
-    button { width: 100%; padding: 0.75rem; border: none; border-radius: 8px; background: var(--accent); color: #0f172a; font-weight: 700; cursor: pointer; font-size: 1rem; }
-    button:hover { opacity: 0.9; }
-    .error { color: var(--red); font-size: 0.875rem; margin-top: 0.75rem; text-align: center; }
-    .dashboard { width: 100%; max-width: 1100px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem; }
-    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .stat-card { background: var(--card); padding: 1.25rem; border-radius: 10px; }
-    .stat-card span { color: var(--muted); font-size: 0.85rem; }
-    .stat-card h3 { margin: 0.4rem 0 0; font-size: 1.6rem; }
-    table { width: 100%; border-collapse: collapse; background: var(--card); border-radius: 10px; overflow: hidden; }
-    th, td { padding: 1rem; text-align: left; border-bottom: 1px solid #334155; font-size: 0.92rem; }
-    th { background: #162032; color: var(--muted); font-weight: 600; }
-    .badge { padding: 0.25rem 0.6rem; border-radius: 999px; font-size: 0.75rem; font-weight: 700; text-transform: uppercase; }
-    .active { background: rgba(34, 197, 94, 0.2); color: var(--green); }
-    .inactive, .suspended { background: rgba(239, 68, 68, 0.2); color: var(--red); }
-    .bar-bg { background: #0f172a; height: 8px; border-radius: 999px; width: 140px; overflow: hidden; margin-top: 6px; }
-    .bar-fill { background: var(--accent); height: 100%; transition: width 0.3s ease; }
-    .logout-btn { width: auto; padding: 0.5rem 1rem; background: #334155; color: white; }
+    .result-box { background: #0f172a; border: 1px solid #334155; padding: 0.9rem; border-radius: 8px; margin-top: 0.9rem; font-size: 0.84rem; line-height: 1.5; word-break: break-all; }
+    .error { color: var(--red); font-size: 0.85rem; margin-top: 0.5rem; }
+    table { width: 100%; border-collapse: collapse; background: #0f172a; border-radius: 10px; overflow: hidden; margin-top: 1rem; }
+    th, td { padding: 0.85rem 0.9rem; text-align: left; border-bottom: 1px solid #1e293b; font-size: 0.86rem; }
+    th { background: #162032; color: var(--muted); }
+    .badge { padding: 0.22rem 0.55rem; border-radius: 999px; font-size: 0.72rem; font-weight: 700; display: inline-block; }
+    .connected { background: rgba(34, 197, 94, 0.2); color: var(--green); }
+    .disconnected { background: rgba(239, 68, 68, 0.2); color: var(--red); }
+    .helper-tag { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
+    .pro-tag { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+    .dc-pill { display: inline-flex; align-items: center; gap: 0.5rem; background: #0f172a; border: 1px solid #334155; padding: 0.45rem 0.75rem; border-radius: 8px; margin: 0.25rem; font-size: 0.84rem; }
   </style>
 </head>
 <body>
+  <div class="container">
+    <div class="top-grid">
+      <!-- PUBLIC: Free 0.5 Mbps SIM Helper + 5 Free Yearly Online Calls -->
+      <div class="card">
+        <h2>Free 0.5 Mbps SIM Helper</h2>
+        <p>Get <strong>0.5 Mbps (500 kbps)</strong> helper access plus <strong>5 free online calls per year</strong> routed through a Render data center.</p>
+        <form id="helperForm">
+          <input type="text" id="helperIccid" placeholder="Enter your SIM ICCID (e.g. 8901260...)" required />
+          <input type="text" id="helperDevice" placeholder="Device name (optional, e.g. Travel Phone)" />
+          <select id="helperDcSelect">
+            <option value="">Loading Render data centers...</option>
+          </select>
+          <button type="submit" class="btn-green">Activate 0.5 Mbps + 5 Free Calls/Yr</button>
+        </form>
+        <div id="helperResult" class="result-box hidden"></div>
 
-  <!-- Private Key Gate -->
-  <div id="loginView" class="login-box">
-    <h2>Global SIM Network Access</h2>
-    <p style="color: var(--muted); font-size: 0.9rem;">Enter your private access key to view connected SIM telemetry.</p>
-    <form id="loginForm">
-      <input type="password" id="keyInput" placeholder="Enter private key..." required />
-      <button type="submit">Unlock Panel</button>
-      <div id="loginError" class="error hidden">Access Denied: Invalid Private Key</div>
-    </form>
-  </div>
-
-  <!-- Protected Dashboard -->
-  <div id="dashboardView" class="dashboard hidden">
-    <header>
-      <div>
-        <h1 style="margin:0; font-size:1.5rem;">Connected SIM Fleet</h1>
-        <small id="lastUpdated" style="color: var(--muted);">Syncing...</small>
+        <hr style="border:0; border-top:1px solid #334155; margin:1.2rem 0;" />
+        <h3 style="font-size:1rem;">Test Online Call (Uses 1 of 5 Yearly Calls)</h3>
+        <form id="callTestForm" style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+          <input type="text" id="callIccid" placeholder="SIM ICCID..." style="flex:1; margin:0; min-width:140px;" required />
+          <input type="text" id="callDest" placeholder="Target (e.g. Support Line)" style="flex:1; margin:0; min-width:140px;" />
+          <button type="submit" class="btn-amber" style="width:auto; padding:0 1rem;">Place Call</button>
+        </form>
+        <div id="callResult" class="result-box hidden"></div>
       </div>
-      <button class="logout-btn" onclick="logout()">Lock Panel</button>
-    </header>
 
-    <div class="stats">
-      <div class="stat-card"><span>Total SIMs</span><h3 id="totalSims">0</h3></div>
-      <div class="stat-card"><span>Connected / Active</span><h3 id="activeSims" style="color: var(--green);">0</h3></div>
-      <div class="stat-card"><span>Total Data Consumed</span><h3 id="totalData">0 MB</h3></div>
+      <!-- PRIVATE: Admin Key Gate -->
+      <div class="card" id="loginCard">
+        <h2>Private Server Monitor</h2>
+        <p>Enter your private server key to add Render data centers, inspect connected SIMs, track data/call quotas, and control speeds.</p>
+        <form id="loginForm">
+          <input type="password" id="keyInput" placeholder="Enter private key..." required />
+          <button type="submit">Unlock Admin Panel</button>
+          <div id="loginError" class="error hidden">Invalid private key</div>
+        </form>
+      </div>
     </div>
 
-    <table>
-      <thead>
-        <tr>
-          <th>ICCID</th>
-          <th>Status</th>
-          <th>Active Plan</th>
-          <th>Data Usage</th>
-          <th>Expires</th>
-        </tr>
-      </thead>
-      <tbody id="simTableBody"></tbody>
-    </table>
+    <!-- PROTECTED ADMIN PANEL (pj7hyps1m) -->
+    <div id="adminPanel" class="hidden">
+      <!-- Render Data Centers Manager -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <h2 style="margin:0;">Render Data Centers</h2>
+            <small style="color:var(--muted);">Add or remove Render edge nodes available to SIMs</small>
+          </div>
+          <button class="btn-sm btn-dark" onclick="logout()">Lock Panel</button>
+        </div>
+
+        <form id="addDcForm" style="display:flex; gap:0.6rem; margin-top:1rem; flex-wrap:wrap;">
+          <input type="text" id="dcName" placeholder="Name (e.g. Render Tokyo Edge)" style="flex:1.5; margin:0; min-width:160px;" required />
+          <input type="text" id="dcRegion" placeholder="Region (e.g. ap-northeast)" style="flex:1; margin:0; min-width:140px;" required />
+          <input type="text" id="dcHost" placeholder="Gateway host (optional)" style="flex:1.5; margin:0; min-width:160px;" />
+          <button type="submit" style="width:auto; padding:0 1.2rem;">Add Data Center</button>
+        </form>
+
+        <div id="dcList" style="margin-top:0.85rem;"></div>
+      </div>
+
+      <!-- Connected SIMs & Usage Table -->
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <h2 style="margin:0;">Connected SIMs (<span id="simCount">0</span>)</h2>
+            <small id="syncTime" style="color:var(--muted);">Syncing...</small>
+          </div>
+        </div>
+
+        <form id="grantForm" style="display:flex; gap:0.6rem; margin-top:1rem; flex-wrap:wrap;">
+          <input type="text" id="adminIccid" placeholder="SIM ICCID to add/update..." style="flex:2; margin:0; min-width:160px;" required />
+          <select id="adminDcSelect" style="flex:1.2; margin:0; min-width:150px;"></select>
+          <select id="adminTier" style="flex:1; margin:0; min-width:140px;">
+            <option value="free_helper">0.5 Mbps Helper (5 Calls/Yr)</option>
+            <option value="full_speed">Full Speed Access</option>
+          </select>
+          <button type="submit" style="width:auto; padding:0 1.2rem;">Save SIM</button>
+        </form>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>SIM ICCID / Device</th>
+                <th>Render Data Center</th>
+                <th>Status & Tier</th>
+                <th>Data Used</th>
+                <th>Yearly Calls</th>
+                <th>Controls</th>
+              </tr>
+            </thead>
+            <tbody id="simRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   </div>
 
   <script>
-    let refreshTimer = null;
+    let pollTimer = null;
 
-    function getStoredKey() {
-      return sessionStorage.getItem('sim_admin_key');
+    async function loadPublicDataCenters() {
+      const res = await fetch('/api/v1/datacenters');
+      const { data_centers } = await res.json();
+      const sel = document.getElementById('helperDcSelect');
+      sel.innerHTML = data_centers.length
+        ? data_centers.map(dc => `<option value="${dc.id}">${dc.name} (${dc.region})</option>`).join('')
+        : '<option value="">Default Render Node</option>';
     }
 
-    async function fetchSims(key) {
-      const res = await fetch('/api/v1/admin/sims', {
+    document.getElementById('helperForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const iccid = document.getElementById('helperIccid').value.trim();
+      const device_name = document.getElementById('helperDevice').value.trim() || 'SIM Device';
+      const data_center_id = document.getElementById('helperDcSelect').value;
+
+      const res = await fetch('/api/v1/sim/helper/free', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ iccid, device_name, data_center_id })
+      });
+      const data = await res.json();
+      const box = document.getElementById('helperResult');
+      box.classList.remove('hidden');
+
+      if (res.ok) {
+        document.getElementById('callIccid').value = iccid;
+        box.innerHTML = `
+          <strong style="color:var(--green);">SIM Connected to Render!</strong><br/>
+          <strong>Speed:</strong> ${data.config.speed_label}<br/>
+          <strong>Data Center:</strong> ${data.config.data_center.name} (${data.config.data_center.region})<br/>
+          <strong>Free Calls (${data.config.online_calls.year}):</strong> ${data.config.online_calls.remaining} of ${data.config.online_calls.limit} remaining<br/>
+          <strong>Token:</strong> <code>${data.config.access_token}</code>
+        `;
+        const k = sessionStorage.getItem('sim_admin_key');
+        if (k) loadOverview(k);
+      } else {
+        box.innerHTML = `<span style="color:var(--red);">${data.error}</span>`;
+      }
+    });
+
+    document.getElementById('callTestForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const iccid = document.getElementById('callIccid').value.trim();
+      const destination = document.getElementById('callDest').value.trim() || 'Online Call';
+
+      const res = await fetch('/api/v1/sim/call', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ iccid, destination })
+      });
+      const data = await res.json();
+      const box = document.getElementById('callResult');
+      box.classList.remove('hidden');
+
+      if (res.ok) {
+        box.innerHTML = `<strong style="color:var(--green);">Online Call Connected</strong> via ${data.data_center} — <strong>${data.online_calls.remaining}/${data.online_calls.limit}</strong> free calls left for ${data.online_calls.year}.`;
+        const k = sessionStorage.getItem('sim_admin_key');
+        if (k) loadOverview(k);
+      } else {
+        box.innerHTML = `<span style="color:var(--red);">${data.error}</span>`;
+      }
+    });
+
+    async function loadOverview(key) {
+      const res = await fetch('/api/v1/admin/overview', {
         headers: { 'x-admin-key': key }
       });
       if (!res.ok) throw new Error('Unauthorized');
-      return res.json();
-    }
+      const { data_centers, sims } = await res.json();
 
-    function formatData(mb) {
-      return mb >= 1024 ? (mb / 1024).toFixed(2) + ' GB' : mb + ' MB';
-    }
+      // Render DC pills + admin DC dropdown
+      document.getElementById('dcList').innerHTML = data_centers.length
+        ? data_centers.map(dc => `
+            <span class="dc-pill">
+              <strong>${dc.name}</strong> <span style="color:var(--muted);">(${dc.region} • ${dc.gateway_host})</span>
+              <button class="btn-sm btn-red" style="margin:0;" onclick="deleteDc('${dc.id}')">Remove</button>
+            </span>
+          `).join('')
+        : '<small style="color:var(--muted);">No data centers configured.</small>';
 
-    function renderDashboard(sims) {
-      document.getElementById('totalSims').textContent = sims.length;
-      const activeCount = sims.filter(s => s.status === 'active').length;
-      document.getElementById('activeSims').textContent = activeCount;
+      document.getElementById('adminDcSelect').innerHTML = data_centers.map(
+        dc => `<option value="${dc.id}">${dc.name} (${dc.region})</option>`
+      ).join('');
 
-      const totalMb = sims.reduce((sum, s) => sum + (s.data_used_mb || 0), 0);
-      document.getElementById('totalData').textContent = formatData(totalMb);
+      // Render SIMs
+      document.getElementById('simCount').textContent = sims.length;
+      document.getElementById('syncTime').textContent = 'Last synced: ' + new Date().toLocaleTimeString();
 
-      const tbody = document.getElementById('simTableBody');
-      tbody.innerHTML = sims.length === 0
-        ? '<tr><td colspan="5" style="text-align:center; color:var(--muted);">No SIM cards registered yet.</td></tr>'
-        : sims.map(sim => {
-            const pct = sim.data_limit_mb > 0 ? Math.min(100, Math.round((sim.data_used_mb / sim.data_limit_mb) * 100)) : 0;
-            const expiry = sim.expires_at ? new Date(sim.expires_at).toLocaleDateString() : '—';
+      document.getElementById('simRows').innerHTML = sims.length === 0
+        ? '<tr><td colspan="6" style="text-align:center; color:var(--muted);">No SIMs connected yet.</td></tr>'
+        : sims.map(s => {
+            const callText = s.tier === 'free_helper'
+              ? `${s.free_calls_remaining}/${s.free_calls_limit} left (${s.call_quota_year})`
+              : `${s.free_calls_used} used (Unlimited)`;
             return `
               <tr>
-                <td><strong>${sim.iccid}</strong></td>
-                <td><span class="badge ${sim.status}">${sim.status}</span></td>
-                <td>${sim.plan_name || 'No Active Plan'}</td>
+                <td><strong>${s.iccid}</strong><br/><small style="color:var(--muted);">${s.device_name || ''}</small></td>
+                <td>${s.data_center_name || '—'}<br/><small style="color:var(--muted);">${s.data_center_region || ''}</small></td>
                 <td>
-                  <div>${formatData(sim.data_used_mb)} / ${sim.data_limit_mb ? formatData(sim.data_limit_mb) : '0 MB'} (${pct}%)</div>
-                  <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+                  <span class="badge ${s.status}">${s.status}</span>
+                  <span class="badge ${s.tier === 'free_helper' ? 'helper-tag' : 'pro-tag'}">${s.speed_label}</span>
                 </td>
-                <td>${expiry}</td>
+                <td><strong>${s.data_used_mb} MB</strong></td>
+                <td><strong>${callText}</strong></td>
+                <td>
+                  <button class="btn-sm btn-dark" onclick="setSimMode('${s.iccid}', 'helper_500k')">0.5 Mbps</button>
+                  <button class="btn-sm" onclick="setSimMode('${s.iccid}', 'full_speed')">Full</button>
+                  <button class="btn-sm btn-amber" onclick="setSimMode('${s.iccid}', 'reset_calls')">Reset Calls</button>
+                  <button class="btn-sm btn-red" onclick="setSimMode('${s.iccid}', 'disconnect')">Cut Off</button>
+                </td>
               </tr>
             `;
           }).join('');
-
-      document.getElementById('lastUpdated').textContent = 'Live sync: ' + new Date().toLocaleTimeString();
     }
+
+    document.getElementById('addDcForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = sessionStorage.getItem('sim_admin_key');
+      await fetch('/api/v1/admin/datacenters', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({
+          name: document.getElementById('dcName').value.trim(),
+          region: document.getElementById('dcRegion').value.trim(),
+          gateway_host: document.getElementById('dcHost').value.trim()
+        })
+      });
+      document.getElementById('dcName').value = '';
+      document.getElementById('dcRegion').value = '';
+      document.getElementById('dcHost').value = '';
+      await loadPublicDataCenters();
+      await loadOverview(key);
+    });
+
+    async function deleteDc(id) {
+      const key = sessionStorage.getItem('sim_admin_key');
+      await fetch(`/api/v1/admin/datacenters/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-key': key }
+      });
+      await loadPublicDataCenters();
+      await loadOverview(key);
+    }
+
+    async function setSimMode(iccid, action) {
+      const key = sessionStorage.getItem('sim_admin_key');
+      await fetch(`/api/v1/admin/sims/${encodeURIComponent(iccid)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({ action })
+      });
+      await loadOverview(key);
+    }
+
+    document.getElementById('grantForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const key = sessionStorage.getItem('sim_admin_key');
+      await fetch('/api/v1/admin/sims', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-admin-key': key },
+        body: JSON.stringify({
+          iccid: document.getElementById('adminIccid').value.trim(),
+          data_center_id: document.getElementById('adminDcSelect').value,
+          tier: document.getElementById('adminTier').value
+        })
+      });
+      document.getElementById('adminIccid').value = '';
+      await loadOverview(key);
+    });
 
     async function unlock(key) {
       try {
-        const data = await fetchSims(key);
+        await loadOverview(key);
         sessionStorage.setItem('sim_admin_key', key);
-        document.getElementById('loginView').classList.add('hidden');
-        document.getElementById('dashboardView').classList.remove('hidden');
+        document.getElementById('loginCard').classList.add('hidden');
+        document.getElementById('adminPanel').classList.remove('hidden');
         document.getElementById('loginError').classList.add('hidden');
-        renderDashboard(data.sims);
 
-        clearInterval(refreshTimer);
-        refreshTimer = setInterval(async () => {
-          try {
-            const updated = await fetchSims(key);
-            renderDashboard(updated.sims);
-          } catch { logout(); }
-        }, 10000);
+        clearInterval(pollTimer);
+        pollTimer = setInterval(() => loadOverview(key).catch(logout), 8000);
       } catch {
         sessionStorage.removeItem('sim_admin_key');
         document.getElementById('loginError').classList.remove('hidden');
@@ -149,9 +325,9 @@
 
     function logout() {
       sessionStorage.removeItem('sim_admin_key');
-      clearInterval(refreshTimer);
-      document.getElementById('dashboardView').classList.add('hidden');
-      document.getElementById('loginView').classList.remove('hidden');
+      clearInterval(pollTimer);
+      document.getElementById('adminPanel').classList.add('hidden');
+      document.getElementById('loginCard').classList.remove('hidden');
       document.getElementById('keyInput').value = '';
     }
 
@@ -160,9 +336,9 @@
       unlock(document.getElementById('keyInput').value.trim());
     });
 
-    // Auto-unlock if key is already in current browser tab session
-    const existingKey = getStoredKey();
-    if (existingKey) unlock(existingKey);
+    loadPublicDataCenters();
+    const saved = sessionStorage.getItem('sim_admin_key');
+    if (saved) unlock(saved);
   </script>
 </body>
 </html>
