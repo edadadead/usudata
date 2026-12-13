@@ -9,7 +9,6 @@ app.use(express.static(path.join(__dirname, 'public')));
 const FREE_HELPER_YEARLY_CALLS = 5;
 
 // In-memory stores (zero database required)
-// 1. Render Data Centers: id -> { id, name, region, gateway_url, gateway_host, status, created_at }
 const dataCenters = new Map([
   [
     'rndr-dc-fra',
@@ -25,7 +24,6 @@ const dataCenters = new Map([
   ]
 ]);
 
-// 2. SIMs: iccid -> SIM record
 const sims = new Map();
 
 function getCurrentYear() {
@@ -86,12 +84,12 @@ app.get('/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     database: false,
+    expired_sims_supported: true,
     data_centers: dataCenters.size,
     connected_sims: sims.size
   });
 });
 
-// Public list of active Render Data Centers
 app.get('/api/v1/datacenters', (req, res) => {
   res.json({
     data_centers: Array.from(dataCenters.values()).filter((dc) => dc.status === 'online')
@@ -99,10 +97,10 @@ app.get('/api/v1/datacenters', (req, res) => {
 });
 
 // ---------------------------------------------------------
-// 1. FREE 0.5 Mbps SIM HELPER + 5 FREE ONLINE CALLS / YEAR
+// 1. FREE 0.5 Mbps SIM HELPER + 5 FREE CALLS / YEAR (Works on Expired SIMs)
 // ---------------------------------------------------------
 app.post('/api/v1/sim/helper/free', (req, res) => {
-  const { iccid, device_name = 'SIM Device', data_center_id } = req.body;
+  const { iccid, device_name = 'SIM Device', data_center_id, sim_state = 'expired' } = req.body;
   if (!iccid || String(iccid).trim().length < 5) {
     return res.status(400).json({ error: 'Valid SIM ICCID is required' });
   }
@@ -113,6 +111,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
   }
 
   const id = String(iccid).trim();
+  const normalizedSimState = String(sim_state).trim().toLowerCase() === 'active' ? 'active' : 'expired';
   const existing = sims.get(id);
   const year = getCurrentYear();
 
@@ -120,6 +119,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
     ? syncYearlyCallQuota({
         ...existing,
         device_name: String(device_name).trim() || existing.device_name,
+        sim_state: normalizedSimState,
         status: 'connected',
         tier: 'free_helper',
         speed_limit_kbps: 500,
@@ -134,6 +134,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
         iccid: id,
         device_name: String(device_name).trim(),
         access_token: generateAccessToken(id),
+        sim_state: normalizedSimState,
         status: 'connected',
         tier: 'free_helper',
         speed_limit_kbps: 500,
@@ -156,10 +157,16 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
 
   res.status(200).json({
     granted: true,
-    message: 'Free 0.5 Mbps SIM Helper + 5 yearly online calls activated',
+    expired_sim_allowed: true,
+    sim_state: record.sim_state,
+    message:
+      record.sim_state === 'expired'
+        ? 'Expired SIM registered with 0.5 Mbps Helper + 5 yearly online calls (carrier signal still requires active carrier plan)'
+        : 'Free 0.5 Mbps SIM Helper + 5 yearly online calls activated',
     config: {
       iccid: record.iccid,
       access_token: record.access_token,
+      sim_state: record.sim_state,
       apn: record.apn,
       speed_limit_kbps: record.speed_limit_kbps,
       speed_label: record.speed_label,
@@ -181,7 +188,7 @@ app.post('/api/v1/sim/helper/free', (req, res) => {
 });
 
 // ---------------------------------------------------------
-// 2. PLACE AN ONLINE CALL ON A SIM (Uses 1 of 5 free yearly calls)
+// 2. PLACE AN ONLINE CALL ON A SIM (Works even if sim_state === 'expired')
 // ---------------------------------------------------------
 app.post('/api/v1/sim/call', (req, res) => {
   const { iccid, access_token, destination = 'Online Call' } = req.body;
@@ -189,8 +196,8 @@ app.post('/api/v1/sim/call', (req, res) => {
 
   const id = String(iccid).trim();
   const sim = sims.get(id);
-  if (!sim || sim.status !== 'connected') {
-    return res.status(403).json({ error: 'SIM is not connected to Render server' });
+  if (!sim || sim.status === 'disconnected') {
+    return res.status(403).json({ error: 'SIM is disconnected from Render server' });
   }
   if (access_token && sim.access_token !== String(access_token).trim()) {
     return res.status(401).json({ error: 'Invalid SIM access token' });
@@ -221,6 +228,7 @@ app.post('/api/v1/sim/call', (req, res) => {
   res.status(200).json({
     allowed: true,
     call_id: 'call_' + crypto.randomBytes(6).toString('hex'),
+    sim_state: sim.sim_state || 'expired',
     destination,
     data_center: sim.data_center_name,
     data_center_url: sim.data_center_url,
@@ -250,12 +258,11 @@ app.post('/webhooks/carrier-usage', (req, res) => {
       : Math.max(0.1, Number(((Number(bytes_used) || 0) / (1024 * 1024)).toFixed(2)));
 
   sim.data_used_mb = Number((sim.data_used_mb + addedMb).toFixed(2));
-  sim.status = 'connected';
   sim.last_seen = new Date().toISOString();
   syncYearlyCallQuota(sim);
 
   sims.set(id, sim);
-  res.json({ ok: true, iccid: id, speed_limit_kbps: sim.speed_limit_kbps, data_used_mb: sim.data_used_mb });
+  res.json({ ok: true, iccid: id, sim_state: sim.sim_state, speed_limit_kbps: sim.speed_limit_kbps, data_used_mb: sim.data_used_mb });
 });
 
 // ---------------------------------------------------------
@@ -269,7 +276,6 @@ app.get('/api/v1/admin/overview', requireAdminKey, (req, res) => {
   });
 });
 
-// Add a new Render Data Center
 app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
   const { id, name, region, gateway_url, gateway_host, status = 'online' } = req.body;
   if (!name || !region) {
@@ -305,7 +311,6 @@ app.post('/api/v1/admin/datacenters', requireAdminKey, (req, res) => {
   res.status(201).json({ data_center: dc });
 });
 
-// Remove a Render Data Center
 app.delete('/api/v1/admin/datacenters/:id', requireAdminKey, (req, res) => {
   const dcId = String(req.params.id).trim();
   if (!dataCenters.has(dcId)) return res.status(404).json({ error: 'Data center not found' });
@@ -313,12 +318,12 @@ app.delete('/api/v1/admin/datacenters/:id', requireAdminKey, (req, res) => {
   res.json({ deleted: dcId });
 });
 
-// Grant or update a SIM from Admin Panel
 app.post('/api/v1/admin/sims', requireAdminKey, (req, res) => {
   const {
     iccid,
     device_name = 'Authorized SIM',
     tier = 'free_helper',
+    sim_state = 'expired',
     data_center_id
   } = req.body;
   if (!iccid) return res.status(400).json({ error: 'iccid is required' });
@@ -332,6 +337,7 @@ app.post('/api/v1/admin/sims', requireAdminKey, (req, res) => {
     iccid: id,
     device_name,
     access_token: prev?.access_token || generateAccessToken(id),
+    sim_state: String(sim_state).trim().toLowerCase() === 'active' ? 'active' : 'expired',
     status: 'connected',
     tier: isHelper ? 'free_helper' : 'full_speed',
     speed_limit_kbps: isHelper ? 500 : 0,
@@ -352,7 +358,6 @@ app.post('/api/v1/admin/sims', requireAdminKey, (req, res) => {
   res.status(201).json({ sim: record });
 });
 
-// Update SIM speed tier, reset yearly free calls, or disconnect
 app.patch('/api/v1/admin/sims/:iccid', requireAdminKey, (req, res) => {
   const id = String(req.params.iccid).trim();
   const sim = sims.get(id);
@@ -371,6 +376,8 @@ app.patch('/api/v1/admin/sims/:iccid', requireAdminKey, (req, res) => {
     sim.speed_limit_kbps = 0;
     sim.speed_label = 'Unlimited Full Speed';
     sim.status = 'connected';
+  } else if (action === 'mark_expired') {
+    sim.sim_state = 'expired';
   } else if (action === 'reset_calls') {
     sim.free_calls_used = 0;
     sim.call_quota_year = getCurrentYear();
